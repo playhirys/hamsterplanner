@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>햄스터 다계정 루틴 체커</title>
+  <style>
+    :root{
+      --bg:rgb(255,224,218);--card:rgb(250,240,198);--line:#d7c2a5;--txt:rgb(108,84,76);--muted:#8b6e66;
+      --ok:#22c55e;--btn:#7c5c52;--danger:#c85a4f;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,Noto Sans KR,sans-serif}
+    .wrap{max-width:1100px;margin:20px auto;padding:12px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+    h1,h2{margin:0 0 10px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    input,select{background:#fffaf3;color:var(--txt);border:1px solid #c8b39d;border-radius:10px;padding:10px}
+    button{border:0;border-radius:10px;padding:10px 12px;color:#fff;background:var(--btn);font-weight:700;cursor:pointer;transition:transform .2s ease, box-shadow .2s ease;box-shadow:0 2px 3px rgba(0,0,0,.08)}
+    button:hover{transform:translateY(-2px);box-shadow:0 10px 16px rgba(0,0,0,.16)}
+    button:active{transform:translateY(0)}
+    button.danger{background:var(--danger)}
+    button.ghost{background:#8f776c}
+    button[data-addchild]{background:#DDECE5;color:rgb(108,84,76)}
+    button[data-saveitem], button[data-savenote]{background:#DDECE5;color:rgb(108,84,76)}
+    button[data-toggleparent]{background:#EAE3D7;color:rgb(108,84,76)}
+    small,.muted{color:var(--muted)}
+    table{width:100%;border-collapse:collapse;min-width:700px}
+    th,td{border-bottom:1px solid #273561;padding:8px;text-align:left;vertical-align:top}
+    td.center{text-align:center}
+    .pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#DDECE5;border:1px solid #33437b;font-size:.85rem}
+    .planner{overflow:auto}
+    .month-table{width:100%;min-width:900px;border-collapse:separate;border-spacing:6px}
+    .month-table th{background:#DDECE5;color:var(--txt);padding:8px;border-radius:8px;text-align:center}
+    .month-table td{vertical-align:top;border:1px solid #c8b39d;border-radius:10px;padding:6px;min-height:90px;height:110px;background:#fff7e8}
+    .day-num{font-weight:400;margin-bottom:4px;color:rgb(108,84,76)}
+    .day-num.today{font-weight:700}
+    .day-lines{font-size:.78rem;line-height:1.3;color:rgb(108,84,76)}
+    .future-day{background:#F8F8F8 !important}
+    .lv0{background:#6b7280;color:#fff}
+    .lv1{background:#f9c2d1;color:#1f2937}
+    .lv2{background:#bfdbfe;color:#1f2937}
+    .lv3{background:#bbf7d0;color:#1f2937}
+    .lv4{background:#22c55e;color:#06250f}
+    .month-nav{display:flex;align-items:center;justify-content:center;gap:10px;flex:1;color:rgb(108,84,76);font-weight:700}
+    .nav-link{color:rgb(108,84,76);text-decoration:none;font-size:1.2rem;line-height:1;padding:0}
+    .nav-link:hover{text-decoration:underline}
+    .export-btn{background:rgb(108,84,76);color:#fff}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+    .item-grid{display:grid;grid-template-columns:1fr;gap:8px}
+    .item-card{border:1px solid #c8b39d;border-radius:10px;padding:8px;background:#fff7e8}
+    .item-card.child{margin-left:14px;background:#EAE3D7}
+    .item-grid.collapsed .item-card.child{display:none}
+    .item-card-layout{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:10px;align-items:start}
+    .item-main{display:flex;flex-direction:column;gap:6px}
+    .item-main input{min-width:240px}
+    .item-note-wrap{display:flex;flex-direction:column;gap:6px}
+    .item-note-wrap textarea{width:100%;min-height:98px;resize:vertical;background:#fffaf3;color:var(--txt);border:1px solid #c8b39d;border-radius:10px;padding:10px}
+    .note-actions{justify-content:flex-end}
+    @media (max-width: 900px){.item-card-layout{grid-template-columns:1fr}}
+    @media (max-width: 900px){.item-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>햄스터 다계정 루틴 체커</h1>
+    <div class="row">
+      <span class="pill">리셋 기준: 매일 06:00 (KST)</span>
+      <span class="pill">현재 데일리 키: <b id="dailyKey"></b></span>
+      <span class="pill">현재 월: <b id="monthKey"></b></span>
+      <span class="pill">저장 방식: <b id="persistMode">로딩중...</b></span>
+    </div>
+    <small>데일리 체크는 KST 06:00 기준으로 자동 리셋됩니다. 월간 기록은 남습니다.</small>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2>데일리 체커</h2>
+      <div class="row">
+        <button id="saveBtn" style="background:#DDECE5;color:rgb(108,84,76)">저장</button>
+        <button id="toggleDailyChildrenBtn" class="ghost" style="background:#DDECE5;color:rgb(108,84,76)">♥️</button>
+        <button id="resetDailyBtn" class="ghost" style="background:#7C5C52;color:#fff">오늘 체크 초기화</button>
+      </div>
+    </div>
+    <div style="overflow:auto">
+      <table id="dailyTable"></table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2>월간 플래너 기록</h2>
+      <div class="month-nav">
+        <a href="#" id="prevMonthBtn" class="nav-link">◂</a>
+        <span id="viewMonthLabel"></span>
+        <a href="#" id="nextMonthBtn" class="nav-link">▸</a>
+      </div>
+      <button id="exportBtn" class="ghost export-btn">이번 달 JSON 내보내기</button>
+    </div>
+    <div class="planner" id="planner"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>계정 관리</h2>
+      <div class="row">
+        <input id="newAccount" placeholder="계정명 입력 (예: acc-01)" />
+        <button id="addAccountBtn">계정 추가</button>
+      </div>
+      <div id="accountList" class="row" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h2>루틴 항목 관리</h2>
+      <div class="row">
+        <input id="newItem" placeholder="루틴 항목 입력 (예: 체크인)" />
+        <input id="newItemLink" placeholder="링크 입력 (https://...)" />
+        <input id="newItemNote" placeholder="메모 입력" />
+        <button id="addItemBtn">항목 추가</button>
+      </div>
+      <div id="itemList" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY = 'multi-routine-checker-v1';
+let useApi = false;
+
+function getKstParts(date = new Date()){
+  const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false });
+  const s = fmt.format(date);
+  const [d,t] = s.split(' ');
+  const [Y,M,D] = d.split('-').map(Number);
+  const [h,m,sec] = t.split(':').map(Number);
+  return {Y,M,D,h,m,sec};
+}
+
+function getDailyKey(){
+  const p = getKstParts();
+  const dt = new Date(Date.UTC(p.Y, p.M-1, p.D));
+  if (p.h < 6) dt.setUTCDate(dt.getUTCDate()-1);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth()+1).padStart(2,'0');
+  const d = String(dt.getUTCDate()).padStart(2,'0');
+  return `${y}-${m}-${d}`;
+}
+
+function getMonthKey(dayKey){ return dayKey.slice(0,7); }
+
+function escHtml(s){
+  return String(s || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function defaultState(){
+  return {
+    accounts:['acc-01'],
+    items:['출석','체크인'],
+    itemLinks:{},
+    itemNotes:{},
+    itemParent:{},
+    daily:{},
+    monthly:{}
+  }
+}
+
+let state = defaultState();
+let viewMonth = null;
+let collapsedParents = {};
+let dailyChildrenCollapsed = false;
+let openedDailyMemos = {};
+
+async function detectApi(){
+  try {
+    const r = await fetch('/api/health', {cache:'no-store'});
+    useApi = r.ok;
+  } catch { useApi = false; }
+  document.getElementById('persistMode').textContent = useApi ? '로컬 DB(SQLite API)' : '브라우저 저장(localStorage)';
+}
+
+async function loadState(){
+  if(useApi){
+    try {
+      const r = await fetch('/api/state', {cache:'no-store'});
+      if(r.ok){
+        const j = await r.json();
+        if(j && j.state) return j.state;
+      }
+    } catch {}
+  }
+  try { return JSON.parse(localStorage.getItem(KEY)) || defaultState(); }
+  catch { return defaultState(); }
+}
+
+function persistState(){
+  localStorage.setItem(KEY, JSON.stringify(state));
+  if(useApi){
+    fetch('/api/state', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({state})
+    }).catch(()=>{});
+  }
+}
+
+function ensureToday(){
+  const day = getDailyKey();
+  const month = getMonthKey(day);
+  if(!state.daily[day]) state.daily[day] = {};
+
+  for(const acc of state.accounts){
+    if(!state.daily[day][acc]) state.daily[day][acc] = {};
+    for(const item of state.items){
+      if(typeof state.daily[day][acc][item] !== 'boolean') state.daily[day][acc][item] = false;
+    }
+  }
+
+  for(const acc of Object.keys(state.daily[day])){
+    if(!state.accounts.includes(acc)) delete state.daily[day][acc];
+    else {
+      for(const it of Object.keys(state.daily[day][acc])){
+        if(!state.items.includes(it)) delete state.daily[day][acc][it];
+      }
+    }
+  }
+
+  if(!state.monthly[month]) state.monthly[month] = {};
+}
+
+function save(){
+  const day = getDailyKey();
+  const month = getMonthKey(day);
+  ensureToday();
+  state.monthly[month][day] = JSON.parse(JSON.stringify(state.daily[day]));
+  persistState();
+}
+
+function addAccount(name){
+  name = name.trim();
+  if(!name || state.accounts.includes(name)) return;
+  state.accounts.push(name);
+  ensureToday();
+  save();
+  render();
+}
+
+function removeAccount(name){
+  state.accounts = state.accounts.filter(a=>a!==name);
+  const day = getDailyKey();
+  if(state.daily[day]) delete state.daily[day][name];
+  for(const month of Object.keys(state.monthly)){
+    for(const dayKey of Object.keys(state.monthly[month])) delete state.monthly[month][dayKey][name];
+  }
+  save();
+  render();
+}
+
+function addItem(name, parent='', link='', note=''){
+  name = name.trim();
+  if(!name || state.items.includes(name)) return;
+  state.items.push(name);
+  const v = String(link || '').trim();
+  state.itemLinks[name] = v ? (/^https?:\/\//i.test(v) ? v : `https://${v}`) : '';
+  state.itemNotes[name] = String(note || '').trim();
+  state.itemParent[name] = parent || '';
+  ensureToday();
+  save();
+  render();
+}
+
+function getDescendants(name){
+  const out = [];
+  const q = [name];
+  while(q.length){
+    const cur = q.shift();
+    state.items.forEach(i=>{
+      if((state.itemParent[i] || '') === cur){
+        out.push(i);
+        q.push(i);
+      }
+    });
+  }
+  return out;
+}
+
+function removeItem(name){
+  const toDelete = new Set([name]);
+  let changed = true;
+  while(changed){
+    changed = false;
+    state.items.forEach(i=>{
+      if(!toDelete.has(i) && toDelete.has(state.itemParent[i] || '')){ toDelete.add(i); changed = true; }
+    });
+  }
+  state.items = state.items.filter(i=>!toDelete.has(i));
+  [...toDelete].forEach(k=>{ delete state.itemLinks[k]; delete state.itemNotes[k]; delete state.itemParent[k]; });
+  const day = getDailyKey();
+  if(state.daily[day]) for(const acc of Object.keys(state.daily[day])) delete state.daily[day][acc][name];
+  for(const month of Object.keys(state.monthly)){
+    for(const dayKey of Object.keys(state.monthly[month])){
+      for(const acc of Object.keys(state.monthly[month][dayKey])) delete state.monthly[month][dayKey][acc][name];
+    }
+  }
+  save();
+  render();
+}
+
+function renameItem(oldName,newName){
+  newName = newName.trim();
+  if(!newName || oldName===newName || state.items.includes(newName)) return;
+  state.items = state.items.map(i=>i===oldName?newName:i);
+  state.itemLinks[newName] = state.itemLinks[oldName] || '';
+  state.itemNotes[newName] = state.itemNotes[oldName] || '';
+  state.itemParent[newName] = state.itemParent[oldName] || '';
+  delete state.itemLinks[oldName];
+  delete state.itemNotes[oldName];
+  delete state.itemParent[oldName];
+  Object.keys(state.itemParent).forEach(k=>{ if(state.itemParent[k]===oldName) state.itemParent[k]=newName; });
+  const day = getDailyKey();
+  if(state.daily[day]){
+    for(const acc of Object.keys(state.daily[day])){
+      state.daily[day][acc][newName] = !!state.daily[day][acc][oldName];
+      delete state.daily[day][acc][oldName];
+    }
+  }
+  for(const month of Object.keys(state.monthly)){
+    for(const dayKey of Object.keys(state.monthly[month])){
+      for(const acc of Object.keys(state.monthly[month][dayKey])){
+        state.monthly[month][dayKey][acc][newName] = !!state.monthly[month][dayKey][acc][oldName];
+        delete state.monthly[month][dayKey][acc][oldName];
+      }
+    }
+  }
+  save();
+  render();
+}
+
+function addChildItem(parent){
+  const base = `${parent}-sub`;
+  let idx = 1;
+  let name = `${base}-${idx}`;
+  while(state.items.includes(name)){ idx++; name = `${base}-${idx}`; }
+  addItem(name, parent);
+}
+
+function setItemLink(item, link){
+  const v = (link || '').trim();
+  if(!v){
+    state.itemLinks[item] = '';
+  } else {
+    state.itemLinks[item] = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+  }
+  save();
+  render();
+}
+
+function setItemNote(item, note){
+  state.itemNotes[item] = String(note || '');
+  save();
+  render();
+}
+
+function resetToday(){
+  const day = getDailyKey();
+  ensureToday();
+  for(const acc of state.accounts){
+    for(const item of state.items) state.daily[day][acc][item] = false;
+  }
+  save();
+  render();
+}
+
+function render(){
+  ensureToday();
+  const day = getDailyKey();
+  const month = getMonthKey(day);
+  document.getElementById('dailyKey').textContent = day;
+  document.getElementById('monthKey').textContent = month;
+
+  const accountList = document.getElementById('accountList');
+  accountList.innerHTML = '';
+  state.accounts.forEach(acc=>{
+    const box = document.createElement('div');
+    box.className = 'pill';
+    box.innerHTML = `<b>${acc}</b> <button class="danger" style="padding:2px 7px;margin-left:6px" data-acc="${acc}">삭제</button>`;
+    accountList.appendChild(box);
+  });
+  accountList.querySelectorAll('button[data-acc]').forEach(b=> b.onclick = ()=>removeAccount(b.dataset.acc));
+
+  const itemList = document.getElementById('itemList');
+  itemList.innerHTML = '';
+  const roots = state.items.filter(i=>!(state.itemParent[i]||''));
+  const ordered = [];
+  const pushBranch = (node)=>{
+    ordered.push(node);
+    if(collapsedParents[node]) return;
+    state.items.filter(i=>(state.itemParent[i]||'')===node).forEach(ch=>pushBranch(ch));
+  };
+  roots.forEach(r=>pushBranch(r));
+  const wrap = document.createElement('div');
+  wrap.className = 'item-grid';
+  ordered.forEach(item=>{
+    const parent = state.itemParent[item] || '';
+    const row = document.createElement('div');
+    row.className = 'item-card' + (parent ? ' child' : '');
+    const linkVal = state.itemLinks[item] || '';
+    const noteVal = state.itemNotes[item] || '';
+    const hasChild = state.items.some(i => (state.itemParent[i] || '') === item);
+    const toggleText = collapsedParents[item] ? '펼치기' : '접기';
+    row.innerHTML = `
+      <div class="item-card-layout">
+        <div class="item-main">
+          <input value="${item}" data-old="${item}" />
+          <input value="${linkVal}" data-link="${item}" placeholder="https://..." />
+          <div class="row" style="margin-top:6px">
+            <button class="ghost" data-saveitem="${item}">저장</button>
+            <button class="ghost" data-addchild="${item}">♥️</button>
+            <button class="danger" data-del="${item}">삭제</button>
+            ${hasChild ? `<button data-toggleparent="${item}">${toggleText}</button>` : ''}
+          </div>
+        </div>
+        <div class="item-note-wrap">
+          <textarea data-note="${item}" placeholder="메모 입력">${noteVal}</textarea>
+          <div class="row note-actions">
+            <button class="ghost" data-savenote="${item}">저장</button>
+          </div>
+        </div>
+      </div>
+    `;
+    wrap.appendChild(row);
+  });
+  itemList.appendChild(wrap);
+  const dailyToggleBtn = document.getElementById('toggleDailyChildrenBtn');
+  if(dailyToggleBtn) dailyToggleBtn.textContent = '♥️';
+  itemList.querySelectorAll('button[data-saveitem]').forEach(btn=>{
+    btn.onclick = ()=>{
+      const oldName = btn.dataset.saveitem;
+      const card = btn.closest('.item-card');
+      const nameInput = card.querySelector('input[data-old]');
+      const linkInput = card.querySelector('input[data-link]');
+      const newName = (nameInput?.value || '').trim();
+      if(newName && newName !== oldName) renameItem(oldName, newName);
+      const finalName = state.items.includes(newName) ? newName : oldName;
+      setItemLink(finalName, (linkInput?.value || '').trim());
+    }
+  });
+  itemList.querySelectorAll('button[data-savenote]').forEach(btn=>{
+    btn.onclick = ()=>{
+      const item = btn.dataset.savenote;
+      const card = btn.closest('.item-card');
+      const noteInput = card.querySelector('[data-note]');
+      setItemNote(item, (noteInput?.value || '').trim());
+    }
+  });
+  itemList.querySelectorAll('button[data-addchild]').forEach(btn=>{
+    btn.onclick = ()=> addChildItem(btn.dataset.addchild);
+  });
+  itemList.querySelectorAll('button[data-toggleparent]').forEach(btn=>{
+    btn.onclick = ()=>{
+      const key = btn.dataset.toggleparent;
+      collapsedParents[key] = !collapsedParents[key];
+      render();
+    };
+  });
+  itemList.querySelectorAll('button[data-del]').forEach(btn=> btn.onclick = ()=>removeItem(btn.dataset.del));
+
+    const table = document.getElementById('dailyTable');
+  let thead = '<thead><tr><th>항목</th>' + state.accounts.map(a=>`<th>${a}</th>`).join('') + '</tr></thead>';
+  let tbody = '<tbody>';
+  const roots2 = state.items.filter(i=>!(state.itemParent[i]||''));
+  const ordered2 = [];
+  roots2.forEach(r=>{
+    ordered2.push(r);
+    if(!dailyChildrenCollapsed){
+      state.items.filter(i=>(state.itemParent[i]||'')===r).forEach(c=>ordered2.push(c));
+    }
+  });
+  ordered2.forEach(item=>{
+    const link = state.itemLinks[item] || '';
+    const note = (state.itemNotes[item] || '').trim();
+    const isChild = !!(state.itemParent[item] || '');
+    const hasChild = state.items.some(i => (state.itemParent[i] || '') === item);
+    const labelColor = isChild ? '#A4C7C8' : '#6C544C';
+    const rawLabel = `${isChild ? '↳ ' : ''}${item}`;
+    const memoBtn = note ? ` <button data-memo-item="${item}" style="margin-left:6px;background:transparent;border:0;cursor:pointer;color:${labelColor};font-size:14px">📝</button>` : '';
+    const itemLabel = link ? `<a href="${link}" target="_blank" rel="noopener noreferrer" style="color:${labelColor};text-decoration:underline; font-weight:700; padding-left:${isChild?12:0}px; display:inline-block;">${rawLabel}</a>${memoBtn}` : `<b style="color:${labelColor};padding-left:${isChild?12:0}px; display:inline-block;">${rawLabel}</b>${memoBtn}`;
+    tbody += `<tr><td>${itemLabel}</td>`;
+    state.accounts.forEach(acc=>{
+      const checked = state.daily[day][acc]?.[item] ? 'checked' : '';
+      tbody += `<td class="center"><input type="checkbox" data-acc="${acc}" data-item="${item}" ${checked}/></td>`;
+    });
+    tbody += `</tr>`;
+    if(note && openedDailyMemos[item]){
+      tbody += `<tr><td colspan="${state.accounts.length + 1}"><div style="background:#fffaf3;border:1px solid #c8b39d;border-radius:10px;padding:8px;color:rgb(108,84,76)">${escHtml(note)}</div></td></tr>`;
+    }
+  });
+  tbody += '</tbody>';
+  table.innerHTML = thead + tbody;
+  table.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    cb.onchange = e=>{
+      const {acc,item} = e.target.dataset;
+      const checked = e.target.checked;
+      state.daily[day][acc][item] = checked;
+      const children = getDescendants(item);
+      if(children.length){
+        children.forEach(ch=>{ state.daily[day][acc][ch] = checked; });
+      }
+      save();
+      render();
+    }
+  });
+  table.querySelectorAll('button[data-memo-item]').forEach(btn=>{
+    btn.onclick = (e)=>{
+      e.preventDefault();
+      const item = btn.dataset.memoItem;
+      openedDailyMemos[item] = !openedDailyMemos[item];
+      render();
+    };
+  });
+
+  if(!viewMonth) viewMonth = month;
+  const [vy, vm] = viewMonth.split('-').map(Number);
+  document.getElementById('viewMonthLabel').textContent = `${vy} ${vm}`;
+
+  const planner = document.getElementById('planner');
+  const monthData = state.monthly[viewMonth] || {};
+
+  const levelClass = (r)=>{
+    if(r===0) return 'lv0';
+    if(r<=30) return 'lv1';
+    if(r<=60) return 'lv2';
+    if(r<=99) return 'lv3';
+    return 'lv4';
+  };
+
+  const [yy,mm] = viewMonth.split('-').map(Number);
+  const daysInMonth = new Date(yy, mm, 0).getDate();
+  const firstWeekday = new Date(Date.UTC(yy, mm-1, 1)).getUTCDay(); // 0=Sun
+  const todayParts = getKstParts();
+  const todayKey = `${todayParts.Y}-${String(todayParts.M).padStart(2,'0')}-${String(todayParts.D).padStart(2,'0')}`;
+  const weekdays = ['일','월','화','수','목','금','토'];
+
+  let html = '<table class="month-table"><thead><tr>' + weekdays.map(w=>`<th>${w}</th>`).join('') + '</tr></thead><tbody>';
+  let cursor = 1 - firstWeekday;
+  const totalCells = firstWeekday + daysInMonth;
+  const totalRows = Math.ceil(totalCells / 7);
+  for(let r=0; r<totalRows; r++){
+    html += '<tr>';
+    for(let c=0; c<7; c++){
+      if(cursor < 1 || cursor > daysInMonth){
+        html += '<td class="future-day"></td>';
+      } else {
+        const dayKey = `${yy}-${String(mm).padStart(2,'0')}-${String(cursor).padStart(2,'0')}`;
+        const byAcc = monthData[dayKey] || {};
+        let total = 0;
+        const lines = state.accounts.map(acc=>{
+          const rec = byAcc[acc] || {};
+          const done = state.items.filter(i=> !!rec[i]).length;
+          const ratio = state.items.length ? Math.round(done/state.items.length*100) : 0;
+          total += ratio;
+          return `${acc}: ${ratio}%`;
+        });
+        const avg = state.accounts.length ? Math.round(total/state.accounts.length) : 0;
+        const isFuture = dayKey > todayKey;
+        const cls = `${levelClass(avg)} ${isFuture ? 'future-day' : ''}`;
+        const numCls = isFuture ? 'day-num' : (dayKey === todayKey ? 'day-num today' : 'day-num');
+        html += `<td class="${cls}"><div class="${numCls}">${cursor}일 · ${avg}%</div><div class="day-lines">${lines.join('<br/>')}</div></td>`;
+      }
+      cursor++;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  planner.innerHTML = html;
+}
+
+
+document.getElementById('addAccountBtn').onclick = ()=>{
+  addAccount(document.getElementById('newAccount').value);
+  document.getElementById('newAccount').value='';
+};
+
+document.getElementById('addItemBtn').onclick = ()=>{
+  addItem(
+    document.getElementById('newItem').value,
+    '',
+    document.getElementById('newItemLink').value,
+    document.getElementById('newItemNote').value
+  );
+  document.getElementById('newItem').value='';
+  document.getElementById('newItemLink').value='';
+  document.getElementById('newItemNote').value='';
+};
+document.getElementById('toggleDailyChildrenBtn').onclick = ()=>{
+  dailyChildrenCollapsed = !dailyChildrenCollapsed;
+  render();
+};
+
+document.getElementById('saveBtn').onclick = ()=>{ save(); alert('저장 완료'); };
+document.getElementById('resetDailyBtn').onclick = ()=>{ if(confirm('오늘 체크를 초기화할까요?')) resetToday(); };
+
+document.getElementById('prevMonthBtn').onclick = (e)=>{
+  e.preventDefault();
+  if(!viewMonth) viewMonth = getMonthKey(getDailyKey());
+  const [y,m] = viewMonth.split('-').map(Number);
+  const d = new Date(y, m-2, 1);
+  viewMonth = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  render();
+};
+
+document.getElementById('nextMonthBtn').onclick = (e)=>{
+  e.preventDefault();
+  if(!viewMonth) viewMonth = getMonthKey(getDailyKey());
+  const [y,m] = viewMonth.split('-').map(Number);
+  const d = new Date(y, m, 1);
+  viewMonth = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  render();
+};
+document.getElementById('exportBtn').onclick = ()=>{
+  const monthKey = viewMonth || getMonthKey(getDailyKey());
+  const data = JSON.stringify(state.monthly[monthKey] || {}, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `monthly-planner-${monthKey}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+(async function init(){
+  await detectApi();
+  state = await loadState();
+  if(!state.itemLinks) state.itemLinks = {};
+  if(!state.itemNotes) state.itemNotes = {};
+  if(!state.itemParent) state.itemParent = {};
+  state.items.forEach(i=>{
+    if(typeof state.itemLinks[i] !== 'string') state.itemLinks[i] = '';
+    if(typeof state.itemNotes[i] !== 'string') state.itemNotes[i] = '';
+    if(typeof state.itemParent[i] !== 'string') state.itemParent[i] = '';
+  });
+  viewMonth = getMonthKey(getDailyKey());
+  ensureToday();
+  save();
+  render();
+})();
+</script>
+</body>
+</html>
